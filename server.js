@@ -1,65 +1,76 @@
-const express = require('express');
-const cors = require('cors');
+import express from "express";
+import cors from "cors";
+import fetch from "node-fetch"; // If using Node 18+, global fetch is available
 
 const app = express();
+
+// === Middleware ===
 app.use(cors());
 app.use(express.json());
 
-// Your updated Google Apps Script Web App URL
-const googleScriptUrl = 'https://script.google.com/macros/s/AKfycbw2YFAYCCIg4al-yELv76jfJSjbiouLFr6RLxUu7ZNzb-hRoyFRMAkURI-fMp0xKZ0u/exec';
+// Use PORT provided by host (Render/Heroku) or fallback to 3000
+const PORT = process.env.PORT || 3000;
 
-// Proxy for submitting data (upload summary)
-app.post('/proxy', async (req, res) => {
+// Replace with your deployed Google Apps Script URL
+const GOOGLE_SCRIPT_URL =
+  "https://script.google.com/macros/s/AKfycbw2YFAYCCIg4al-yELv76jfJSjbiouLFr6RLxUu7ZNzb-hRoyFRMAkURI-fMp0xKZ0u/exec";
+
+// Health check route (optional)
+app.get("/", (req, res) => {
+  res.send("LMS Proxy API is running ✅");
+});
+
+// ====== POST: Push summary to Google Sheet ======
+app.post("/proxy", async (req, res) => {
   try {
-    console.log("Proxy /proxy received payload:", req.body);
+    console.log("[/proxy] Incoming payload:", req.body);
 
-    const response = await fetch(googleScriptUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(req.body)
+    const response = await fetch(GOOGLE_SCRIPT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req.body),
     });
 
     const text = await response.text();
-    console.log("Response from Apps Script (proxy):", response.status, text);
+    console.log("[/proxy] Google Script response:", response.status, text);
 
     res.status(response.status).send(text);
   } catch (error) {
-    console.error("Proxy /proxy error:", error);
-    res.status(500).send("Error proxying request");
+    console.error("[/proxy] Error:", error);
+    res.status(500).json({ error: "Failed to proxy request" });
   }
 });
 
-// Proxy for fetching leaderboard data
-app.post('/proxy-get', async (req, res) => {
+// ====== POST: Fetch leaderboard data ======
+app.post("/proxy-get", async (req, res) => {
   try {
-    console.log("Proxy /proxy-get received payload:", req.body);
+    console.log("[/proxy-get] Incoming payload:", req.body);
 
-    // Payload to request data
     const payload = { action: "get", sheet: req.body.sheet };
 
-    const response = await fetch(googleScriptUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+    const response = await fetch(GOOGLE_SCRIPT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
     });
 
     const text = await response.text();
-    console.log("Response from Apps Script (proxy-get):", response.status, text);
+    console.log("[/proxy-get] Google Script response:", response.status, text);
 
-    // Try parsing as JSON
+    // Try parsing JSON safely
     try {
       const json = JSON.parse(text);
       res.json(json);
-    } catch (parseErr) {
-      console.error("Failed to parse JSON:", parseErr);
+    } catch {
       res.status(response.status).send(text);
     }
   } catch (error) {
-    console.error("Proxy /proxy-get error:", error);
-    res.status(500).send("Error fetching data");
+    console.error("[/proxy-get] Error:", error);
+    res.status(500).json({ error: "Failed to fetch data" });
   }
 });
 
-app.listen(3000, () => {
-  console.log('Proxy server running at http://localhost:3000');
+// === Start server ===
+app.listen(PORT, () => {
+  console.log(`✅ Server running at http://localhost:${PORT}`);
 });
